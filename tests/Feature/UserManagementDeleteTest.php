@@ -77,16 +77,14 @@ class UserManagementDeleteTest extends TestCase
         $this->assertModelExists($admin);
     }
 
-    public function test_an_admin_cannot_delete_the_last_active_admin(): void
+    public function test_an_inactive_admin_cannot_delete_an_active_admin(): void
     {
         $admin = $this->createUserWithRole('admin', false);
         $lastActiveAdmin = $this->createUserWithRole('admin', true);
 
         $this->actingAs($admin)
             ->delete("/users/{$lastActiveAdmin->id}")
-            ->assertSessionHasErrors([
-                'user' => 'Admin aktif terakhir tidak dapat dihapus.',
-            ]);
+            ->assertForbidden();
 
         $this->assertModelExists($lastActiveAdmin);
     }

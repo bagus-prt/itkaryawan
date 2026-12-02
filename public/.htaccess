@@ -1,9 +1,10 @@
-<IfModule mod_rewrite.c>
-    <IfModule mod_negotiation.c>
-        Options -MultiViews -Indexes
-    </IfModule>
+Options -Indexes
 
+<IfModule mod_rewrite.c>
     RewriteEngine On
+
+    RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,NC]
+    RewriteRule ^storage/.*\.(?:php[0-9]*|phtml|phar|cgi|pl)(?:[./]|$) - [F,NC]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

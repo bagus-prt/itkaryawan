@@ -416,18 +416,39 @@ class PtppController extends Controller
 
         $validated = $request->validate([
             'notes' => ['required', 'string', 'max:5000'],
-            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'photo' => ['nullable', 'prohibits:photos', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'photos' => ['sometimes', 'array', 'list', 'max:3'],
+            'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'finish' => ['sometimes', 'boolean'],
         ], [
             'notes.required' => 'Keterangan update wajib diisi.',
             'photo.image' => 'Berkas harus berupa gambar.',
             'photo.max' => 'Ukuran gambar maksimal 5 MB.',
+            'photos.max' => 'Maksimal 3 gambar per update.',
+            'photos.*.image' => 'Berkas harus berupa gambar.',
+            'photos.*.mimes' => 'Gunakan gambar JPG, PNG, atau WebP.',
+            'photos.*.max' => 'Ukuran setiap gambar maksimal 5 MB.',
         ]);
-        $photoPath = $request->file('photo')?->store('ptpp/progress', 'local');
+        $photos = $validated['photos'] ?? (isset($validated['photo']) ? [$validated['photo']] : []);
+        $photoPaths = [];
+        $photoNames = [];
         $isFinished = (bool) ($validated['finish'] ?? false);
 
         try {
-            DB::transaction(function () use ($ptppRequest, $validated, $photoPath, $isFinished): void {
+            foreach ($photos as $photo) {
+                $path = $photo->store('ptpp/progress', 'local');
+
+                if ($path === false) {
+                    throw ValidationException::withMessages([
+                        'photos' => 'Gambar gagal disimpan. Silakan coba lagi.',
+                    ]);
+                }
+
+                $photoPaths[] = $path;
+                $photoNames[] = $photo->getClientOriginalName();
+            }
+
+            DB::transaction(function () use ($ptppRequest, $validated, $photoPaths, $photoNames, $isFinished): void {
                 $lockedRequest = PtppRequest::query()
                     ->whereKey($ptppRequest->id)
                     ->lockForUpdate()
@@ -440,7 +461,9 @@ class PtppController extends Controller
                     'user_id' => Auth::id(),
                     'progress_percent' => $isFinished ? 100 : $lockedRequest->progress_percent,
                     'notes' => $validated['notes'],
-                    'photo_path' => $photoPath,
+                    'photo_path' => $photoPaths[0] ?? null,
+                    'additional_photo_paths' => array_slice($photoPaths, 1) ?: null,
+                    'photo_names' => $photoNames ?: null,
                     'recorded_at' => now(),
                 ]);
 
@@ -466,9 +489,7 @@ class PtppController extends Controller
                 }
             });
         } catch (\Throwable $exception) {
-            if ($photoPath !== null) {
-                Storage::disk('local')->delete($photoPath);
-            }
+            Storage::disk('local')->delete($photoPaths);
 
             throw $exception;
         }
@@ -491,6 +512,7 @@ class PtppController extends Controller
             'user:id,name',
             'recipient:id,name',
             'reviewer:id,name',
+            'progressUpdates' => fn ($query) => $query->whereNotNull('photo_path')->latest('recorded_at')->latest('id')->limit(3),
         ]);
 
         return Inertia::render('Ptpp/Letter', [
@@ -522,13 +544,26 @@ class PtppController extends Controller
 
     public function photo(
         PtppRequest $ptppRequest,
-        PtppProgressUpdate $update
+        PtppProgressUpdate $update,
+        int $position = 0,
     ): StreamedResponse {
         $this->authorizeView($ptppRequest);
         abort_unless((int) $update->ptpp_request_id === (int) $ptppRequest->id, 404);
-        abort_unless($update->photo_path !== null, 404);
+        $path = $update->photoPaths()[$position] ?? null;
+        abort_unless($path !== null, 404);
 
-        return $this->streamPrivateImage($update->photo_path);
+        return $this->streamPrivateImage($path);
+    }
+
+    /** @return list<string> */
+    private function progressPhotoUrls(PtppRequest $ptppRequest, PtppProgressUpdate $update): array
+    {
+        return array_map(
+            fn (int $position): string => route('ptpp.updates.photo', [
+                $ptppRequest, $update, ...($position === 0 ? [] : [$position]),
+            ]),
+            array_keys($update->photoPaths()),
+        );
     }
 
     /**
@@ -604,6 +639,22 @@ class PtppController extends Controller
      */
     private function requestData(PtppRequest $ptppRequest, bool $includeProgressUpdates = false): array
     {
+        $illustrationUrl = $ptppRequest->illustration_path
+            ? route('ptpp.illustration', $ptppRequest)
+            : null;
+        $illustrationUrls = $ptppRequest->relationLoaded('progressUpdates')
+            ? $ptppRequest->progressUpdates
+                ->sortBy([['recorded_at', 'desc'], ['id', 'desc']])
+                ->flatMap(fn (PtppProgressUpdate $update): array => $this->progressPhotoUrls($ptppRequest, $update))
+                ->take(3)
+                ->values()
+                ->all()
+            : [];
+
+        if (count($illustrationUrls) < 3 && $illustrationUrl !== null) {
+            $illustrationUrls[] = $illustrationUrl;
+        }
+
         return [
             'id' => $ptppRequest->id,
             'ptpp_number' => $ptppRequest->ptpp_number,
@@ -626,9 +677,8 @@ class PtppController extends Controller
             'source_category' => $ptppRequest->source_category,
             'source_category_label' => self::SOURCE_CATEGORIES[$ptppRequest->source_category] ?? 'Lainnya',
             'description' => $ptppRequest->description,
-            'illustration_url' => $ptppRequest->illustration_path
-                ? route('ptpp.illustration', $ptppRequest)
-                : null,
+            'illustration_url' => $illustrationUrl,
+            'illustration_urls' => $illustrationUrls,
             'approval_status' => $ptppRequest->approval_status,
             'work_status' => $ptppRequest->work_status,
             'review_notes' => $ptppRequest->review_notes,
@@ -650,6 +700,8 @@ class PtppController extends Controller
                         'photo_url' => $update->photo_path
                             ? route('ptpp.updates.photo', [$ptppRequest, $update])
                             : null,
+                        'photo_urls' => $this->progressPhotoUrls($ptppRequest, $update),
+                        'photo_names' => $update->photo_names ?? [],
                     ])
                     ->all()
                 : [],

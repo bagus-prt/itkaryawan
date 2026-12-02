@@ -13,6 +13,7 @@ use App\Http\Controllers\PtppController;
 use App\Http\Controllers\PublicInventoryTransactionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Middleware\EnsureActiveAccount;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -29,7 +30,9 @@ Route::middleware('guest')->group(function () {
         ->name('login.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
     Route::get('/reports', ReportController::class)->name('reports.index');
 
     Route::get('/ptpp', [PtppController::class, 'index'])
@@ -78,9 +81,10 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('ptppRequest')
         ->name('ptpp.illustration');
 
-    Route::get('/ptpp/{ptppRequest}/updates/{update}/photo', [PtppController::class, 'photo'])
+    Route::get('/ptpp/{ptppRequest}/updates/{update}/photo/{position?}', [PtppController::class, 'photo'])
         ->whereNumber('ptppRequest')
         ->whereNumber('update')
+        ->whereIn('position', ['1', '2'])
         ->name('ptpp.updates.photo');
 
     Route::get('/surat-tugas', function () {
@@ -147,45 +151,47 @@ Route::middleware('auth')->group(function () {
         'toggleStatus',
     ])->name('users.toggle-status');
 
-    Route::get('/inventory', [InventoryController::class, 'index'])
-        ->name('inventory.index');
+    Route::middleware('can:manage-inventory')->group(function () {
+        Route::get('/inventory', [InventoryController::class, 'index'])
+            ->name('inventory.index');
 
-    Route::post('/inventory', [InventoryController::class, 'store'])
-        ->name('inventory.store');
+        Route::post('/inventory', [InventoryController::class, 'store'])
+            ->name('inventory.store');
 
-    Route::delete('/inventory/{item}', [InventoryController::class, 'destroy'])
-        ->name('inventory.destroy');
+        Route::delete('/inventory/{item}', [InventoryController::class, 'destroy'])
+            ->name('inventory.destroy');
 
-    Route::patch('/inventory/{item}/restore', [InventoryController::class, 'restore'])
-        ->name('inventory.restore');
+        Route::patch('/inventory/{item}/restore', [InventoryController::class, 'restore'])
+            ->name('inventory.restore');
 
-    Route::post('/inventory/{item}/stock', [InventoryController::class, 'addStock'])
-        ->name('inventory.stock.store');
-    Route::patch('/inventory/{item}/type', [InventoryController::class, 'updateType'])
-        ->name('inventory.type.update');
+        Route::post('/inventory/{item}/stock', [InventoryController::class, 'addStock'])
+            ->name('inventory.stock.store');
+        Route::patch('/inventory/{item}/type', [InventoryController::class, 'updateType'])
+            ->name('inventory.type.update');
 
-    Route::get('/inventory/transactions/qr', [InventoryTransactionQrController::class, 'show'])
-        ->name('inventory.transactions.qr');
+        Route::get('/inventory/transactions/qr', [InventoryTransactionQrController::class, 'show'])
+            ->name('inventory.transactions.qr');
 
-    Route::get('/inventory/transactions', [InventoryTransactionController::class, 'index'])
-        ->name('inventory.transactions.index');
-    Route::get('/inventory/transactions/{transaction}/signature', [InventoryTransactionController::class, 'signature'])
-        ->name('inventory.transactions.signature');
+        Route::get('/inventory/transactions', [InventoryTransactionController::class, 'index'])
+            ->name('inventory.transactions.index');
+        Route::get('/inventory/transactions/{transaction}/signature', [InventoryTransactionController::class, 'signature'])
+            ->name('inventory.transactions.signature');
 
-    Route::post('/inventory/transactions', [InventoryTransactionController::class, 'store'])
-        ->name('inventory.transactions.store');
+        Route::post('/inventory/transactions', [InventoryTransactionController::class, 'store'])
+            ->name('inventory.transactions.store');
 
-    Route::get('/inventory/categories', [InventoryCategoryController::class, 'index'])
-        ->name('inventory.categories.index');
+        Route::get('/inventory/categories', [InventoryCategoryController::class, 'index'])
+            ->name('inventory.categories.index');
 
-    Route::post('/inventory/categories', [InventoryCategoryController::class, 'store'])
-        ->name('inventory.categories.store');
+        Route::post('/inventory/categories', [InventoryCategoryController::class, 'store'])
+            ->name('inventory.categories.store');
 
-    Route::put('/inventory/categories/{category}', [InventoryCategoryController::class, 'update'])
-        ->name('inventory.categories.update');
+        Route::put('/inventory/categories/{category}', [InventoryCategoryController::class, 'update'])
+            ->name('inventory.categories.update');
 
-    Route::patch('/inventory/categories/{category}/status', [InventoryCategoryController::class, 'toggleStatus'])
-        ->name('inventory.categories.toggle-status');
+        Route::patch('/inventory/categories/{category}/status', [InventoryCategoryController::class, 'toggleStatus'])
+            ->name('inventory.categories.toggle-status');
+    });
 
 });
 
@@ -217,6 +223,3 @@ Route::get('/i/{token}', fn (string $token): RedirectResponse => redirect()->rou
 Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
-
-Route::get('/dashboard', DashboardController::class)
-    ->middleware('auth')->name('dashboard');

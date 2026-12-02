@@ -20,7 +20,7 @@ class InventoryControllerTest extends TestCase
 
     public function test_item_creation_requires_an_explicit_type(): void
     {
-        $this->actingAs(User::factory()->create())->post('/inventory', [])
+        $this->actingAs($this->inventoryAdmin())->post('/inventory', [])
             ->assertSessionHasErrors(['is_borrowable' => 'Pilih jenis barang.']);
     }
 
@@ -64,7 +64,7 @@ class InventoryControllerTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->inventoryAdmin())
             ->post('/inventory', [
                 'name' => 'Proyektor',
                 'image' => UploadedFile::fake()->createWithContent(
@@ -99,7 +99,7 @@ class InventoryControllerTest extends TestCase
 
     public function test_stock_status_uses_fixed_stock_thresholds(): void
     {
-        $user = User::factory()->create();
+        $user = $this->inventoryAdmin();
         $category = InventoryCategory::query()->create([
             'name' => 'Perlengkapan',
             'is_active' => true,
@@ -143,7 +143,7 @@ class InventoryControllerTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->inventoryAdmin())
             ->post('/inventory', [
                 'name' => 'Proyektor',
                 'image' => UploadedFile::fake()->create('proyektor.txt', 10, 'text/plain'),
@@ -159,7 +159,7 @@ class InventoryControllerTest extends TestCase
 
     public function test_inventory_table_supports_ten_twenty_and_fifty_rows_per_page(): void
     {
-        $user = User::factory()->create();
+        $user = $this->inventoryAdmin();
 
         $this->actingAs($user)
             ->get('/inventory')
@@ -180,7 +180,7 @@ class InventoryControllerTest extends TestCase
 
     public function test_removing_an_item_archives_it_and_preserves_its_transaction_history(): void
     {
-        $user = User::factory()->create();
+        $user = $this->inventoryAdmin();
         $category = InventoryCategory::query()->create([
             'name' => 'Perlengkapan',
             'is_active' => true,
@@ -224,7 +224,7 @@ class InventoryControllerTest extends TestCase
 
     public function test_admin_can_add_stock_and_open_the_shared_transaction_qr(): void
     {
-        $admin = User::factory()->create();
+        $admin = $this->inventoryAdmin();
         $category = InventoryCategory::query()->create([
             'name' => 'Perlengkapan',
             'is_active' => true,
@@ -264,5 +264,24 @@ class InventoryControllerTest extends TestCase
     {
         $this->get('/inventory')->assertRedirect('/login');
         $this->get('/inventory/transactions/qr')->assertRedirect('/login');
+    }
+
+    public function test_employees_cannot_access_internal_inventory_routes(): void
+    {
+        $role = Role::query()->create(['name' => 'employee', 'label' => 'Karyawan']);
+        $this->actingAs(User::factory()->create(['role_id' => $role->id]));
+
+        $this->get('/inventory')->assertForbidden();
+        $this->post('/inventory')->assertForbidden();
+        $this->get('/inventory/categories')->assertForbidden();
+        $this->get('/inventory/transactions/qr')->assertForbidden();
+        $this->get(route('inventory.public'))->assertOk();
+    }
+
+    private function inventoryAdmin(): User
+    {
+        $role = Role::query()->firstOrCreate(['name' => 'admin'], ['label' => 'Admin']);
+
+        return User::factory()->create(['role_id' => $role->id]);
     }
 }

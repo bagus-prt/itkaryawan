@@ -75,7 +75,18 @@ function isSourceSelected(request, value) {
             <div class="illustration-area">
                 <strong>ILUSTRASI / GAMBAR (Jika ada):</strong>
                 <div class="illustration-content">
-                    <img v-if="ptppRequest.illustration_url" :src="ptppRequest.illustration_url" alt="Ilustrasi temuan PTPP" />
+                    <div
+                        v-if="ptppRequest.illustration_urls?.length"
+                        class="illustration-images"
+                        :style="{ '--image-count': ptppRequest.illustration_urls.length }"
+                    >
+                        <img
+                            v-for="(url, index) in ptppRequest.illustration_urls"
+                            :key="url"
+                            :src="url"
+                            :alt="`Ilustrasi PTPP ${index + 1}`"
+                        />
+                    </div>
                     <span class="short-name">{{ ptppRequest.sender_short_name }}</span>
                 </div>
             </div>
@@ -214,7 +225,8 @@ function isSourceSelected(request, value) {
 .illustration-area { display: grid; grid-template-rows: auto 1fr; min-width: 0; border-right: 1px solid #1f2933; }
 .illustration-area > strong { padding: 5px; border-bottom: 1px solid #1f2933; }
 .illustration-content { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40mm; padding: 6px; }
-.illustration-content img { max-width: 100%; max-height: 42mm; object-fit: contain; }
+.illustration-images { display: grid; grid-template-columns: repeat(var(--image-count), minmax(0, 1fr)); align-items: center; gap: 4px; width: 100%; }
+.illustration-images img { width: 100%; height: 36mm; object-fit: contain; }
 .short-name { position: absolute; top: 0; right: 0; min-width: 38px; padding: 4px 7px; background: #fff2a8; border-left: 1px solid #e8d77b; border-bottom: 1px solid #e8d77b; text-align: center; }
 .signatures { display: grid; grid-template-rows: auto auto 1fr; text-align: center; }
 .signature-heading, .signature-functions { display: grid; grid-template-columns: 1fr 1fr; }

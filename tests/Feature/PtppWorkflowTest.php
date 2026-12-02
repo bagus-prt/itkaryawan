@@ -131,6 +131,7 @@ class PtppWorkflowTest extends TestCase
                 ->where('ptppRequest.ptpp_number', 'PTPP-016/PPNLM0204/2026-55')
                 ->where('ptppRequest.recipient_name', $recipient->name)
                 ->where('ptppRequest.submission_date', now()->format('d/m/Y'))
+                ->where('ptppRequest.illustration_urls', [route('ptpp.illustration', $ptppRequest)])
             );
 
         $this->actingAs($recipient)
@@ -244,6 +245,9 @@ class PtppWorkflowTest extends TestCase
             'work_status' => 'dalam_pengerjaan',
         ]);
 
+        $this->get(route('ptpp.letter', $ptppRequest))
+            ->assertInertia(fn (Assert $page) => $page->where('ptppRequest.illustration_urls', []));
+
         $this->actingAs($recipient)
             ->post(route('ptpp.updates.store', $ptppRequest), [
                 'notes' => 'Pengecekan awal selesai.',
@@ -252,8 +256,16 @@ class PtppWorkflowTest extends TestCase
 
         $this->actingAs($recipient)
             ->post(route('ptpp.updates.store', $ptppRequest), [
+                'notes' => 'Foto terlalu banyak.',
+                'photos' => array_map(fn ($number) => $this->fakeImage("foto-{$number}.png"), range(1, 4)),
+                'finish' => true,
+            ])
+            ->assertSessionHasErrors('photos');
+
+        $this->actingAs($recipient)
+            ->post(route('ptpp.updates.store', $ptppRequest), [
                 'notes' => 'Perbaikan selesai dan sudah didokumentasikan.',
-                'photo' => $this->fakeImage('selesai.png'),
+                'photos' => array_map(fn ($number) => $this->fakeImage("selesai-{$number}.png"), range(1, 3)),
                 'finish' => true,
             ])
             ->assertRedirect(route('ptpp.show', $ptppRequest));
@@ -268,7 +280,8 @@ class PtppWorkflowTest extends TestCase
         $this->assertSame('selesai', $ptppRequest->work_status);
         $this->assertSame(100, $ptppRequest->progress_percent);
         $this->assertSame($recipient->id, $ptppRequest->verified_by);
-        Storage::disk('local')->assertExists($updates[1]->photo_path);
+        $this->assertCount(3, $updates[1]->photoPaths());
+        Storage::disk('local')->assertExists($updates[1]->photoPaths());
         $this->assertDatabaseHas('ptpp_request_histories', [
             'ptpp_request_id' => $ptppRequest->id,
             'action' => 'pekerjaan_selesai',
@@ -281,7 +294,22 @@ class PtppWorkflowTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('ptppRequest.work_status', 'selesai')
                 ->has('ptppRequest.progress_updates', 2)
+                ->where('ptppRequest.progress_updates.1.photo_names', ['selesai-1.png', 'selesai-2.png', 'selesai-3.png'])
             );
+
+        $photoUrls = [
+            route('ptpp.updates.photo', [$ptppRequest, $updates[1]]),
+            route('ptpp.updates.photo', [$ptppRequest, $updates[1], 1]),
+            route('ptpp.updates.photo', [$ptppRequest, $updates[1], 2]),
+        ];
+
+        $this->actingAs($submitter)
+            ->get(route('ptpp.letter', $ptppRequest))
+            ->assertInertia(fn (Assert $page) => $page->where('ptppRequest.illustration_urls', $photoUrls));
+
+        $this->get($photoUrls[2])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->actingAs($this->createUserWithRole('employee'))->get($photoUrls[2])->assertNotFound();
     }
 
     public function test_non_manager_cannot_approve_and_unrelated_user_cannot_view_ptpp(): void
@@ -355,6 +383,7 @@ class PtppWorkflowTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('ptppRequest.progress_updates', [])
+                ->where('ptppRequest.illustration_urls', [$photoUrl])
             );
 
         foreach ([$submitter, $recipient, $manager, $admin] as $user) {

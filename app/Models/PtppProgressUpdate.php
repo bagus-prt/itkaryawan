@@ -13,13 +13,25 @@ class PtppProgressUpdate extends Model
         'progress_percent',
         'notes',
         'photo_path',
+        'additional_photo_paths',
+        'photo_names',
         'recorded_at',
     ];
 
     protected $casts = [
         'progress_percent' => 'integer',
+        'additional_photo_paths' => 'array',
+        'photo_names' => 'array',
         'recorded_at' => 'datetime',
     ];
+
+    /** @return list<string> */
+    public function photoPaths(): array
+    {
+        return $this->photo_path === null
+            ? []
+            : [$this->photo_path, ...($this->additional_photo_paths ?? [])];
+    }
 
     public function ptppRequest(): BelongsTo
     {

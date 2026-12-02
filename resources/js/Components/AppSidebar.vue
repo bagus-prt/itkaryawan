@@ -192,7 +192,6 @@ const menuGroups = computed(() => {
                 },
             ],
         },
-        adminMenus[3],
     ];
 
     const employeeMenus = [

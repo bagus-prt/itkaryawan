@@ -37,7 +37,7 @@ const acceptForm = useForm({});
 
 const progressForm = useForm({
     notes: "",
-    photo: null,
+    photos: [],
     finish: false,
 });
 const photoInput = ref(null);
@@ -51,17 +51,26 @@ function acceptLetter() {
 }
 
 function selectPhoto(event) {
-    progressForm.photo = event.target.files?.[0] ?? null;
+    progressForm.photos = Array.from(event.target.files ?? []);
+    progressForm.clearErrors("photos", ...Object.keys(progressForm.errors).filter((field) => field.startsWith("photos.")));
+
+    if (progressForm.photos.length > 3) {
+        progressForm.setError("photos", "Pilih maksimal 3 gambar.");
+    }
 }
 
 function submitProgress(finish) {
+    if (progressForm.photos.length > 3) {
+        return;
+    }
+
     progressForm.finish = finish;
     progressForm.post(`/ptpp/${props.ptppRequest.id}/updates`, {
         forceFormData: true,
         preserveScroll: true,
         onSuccess: () => {
             progressForm.notes = "";
-            progressForm.photo = null;
+            progressForm.photos = [];
             progressForm.finish = false;
             if (photoInput.value) {
                 photoInput.value.value = "";
@@ -213,11 +222,27 @@ function actionLabel(action) {
                             <textarea v-model="progressForm.notes" rows="4" maxlength="5000" required />
                             <small v-if="progressForm.errors.notes">{{ progressForm.errors.notes }}</small>
                         </label>
-                        <label class="field">
-                            <span>Foto (opsional, maksimal 5 MB)</span>
-                            <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" @change="selectPhoto" />
-                            <small v-if="progressForm.errors.photo">{{ progressForm.errors.photo }}</small>
-                        </label>
+                        <div class="field">
+                            <label for="ptpp-progress-photos">Foto (opsional, maksimal 3 gambar, 5 MB per gambar)</label>
+                            <input
+                                id="ptpp-progress-photos"
+                                ref="photoInput"
+                                class="photo-input"
+                                type="file"
+                                multiple
+                                accept="image/jpeg,image/png,image/webp"
+                                @change="selectPhoto"
+                            />
+                            <div aria-live="polite">
+                                <ul v-if="progressForm.photos.length" class="selected-photos" aria-label="Foto yang dipilih">
+                                    <li v-for="(photo, index) in progressForm.photos" :key="index">{{ photo.name }}</li>
+                                </ul>
+                            </div>
+                            <small v-if="progressForm.errors.photos">{{ progressForm.errors.photos }}</small>
+                            <template v-for="(message, field) in progressForm.errors" :key="field">
+                                <small v-if="field.startsWith('photos.')">{{ message }}</small>
+                            </template>
+                        </div>
                         <button class="secondary-button full-button" type="submit" :disabled="progressForm.processing">
                             <IconSend :size="16" /> Kirim update
                         </button>
@@ -259,16 +284,17 @@ function actionLabel(action) {
                     </div>
                     <p>{{ update.notes }}</p>
                     <a
-                        v-if="update.photo_url"
-                        :href="update.photo_url"
+                        v-for="(photoUrl, index) in update.photo_urls"
+                        :key="photoUrl"
+                        :href="photoUrl"
                         class="progress-photo-link"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :aria-label="`Buka foto progres dari ${update.user_name}`"
                     >
+                        <span>{{ update.photo_names?.[index] || `Foto ${index + 1}` }}</span>
                         <img
-                            :src="update.photo_url"
-                            :alt="`Foto progres dari ${update.user_name}`"
+                            :src="photoUrl"
+                            alt=""
                             class="progress-photo"
                             loading="lazy"
                         />
@@ -317,6 +343,10 @@ function actionLabel(action) {
 .field select, .field textarea, .field input { width: 100%; padding: 9px; color: #182433; background: #fff; border: 1px solid #cbd4de; border-radius: 5px; font: inherit; font-weight: 400; }
 .field textarea { resize: vertical; }
 .field small { color: #be123c; font-weight: 400; }
+.field .photo-input { background: #f2f8ff; border-color: #9fc6ef; cursor: pointer; }
+.photo-input::file-selector-button { margin-inline-end: 10px; padding: 6px 10px; color: #174c84; background: #dcecff; border: 0; border-radius: 4px; font: inherit; font-weight: 600; cursor: pointer; }
+.photo-input:focus-visible { outline: 2px solid #066fd1; outline-offset: 2px; }
+.selected-photos { margin: 0; padding-inline-start: 20px; list-style: disc; color: #354252; font-weight: 400; overflow-wrap: anywhere; }
 .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 8px 12px; border: 1px solid #cbd4de; border-radius: 5px; font: inherit; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .primary-button { color: #fff; background: #066fd1; border-color: #066fd1; }
 .secondary-button { color: #354252; background: #fff; }
@@ -339,6 +369,7 @@ function actionLabel(action) {
 .progress-meta time { color: #667382; font-size: 11px; }
 .progress-item > p { margin: 0; color: #354252; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .progress-photo-link { display: block; width: fit-content; max-width: 100%; }
+.progress-photo-link span { display: block; margin-bottom: 4px; color: #174c84; overflow-wrap: anywhere; }
 .progress-photo { display: block; width: auto; max-width: 100%; max-height: 480px; object-fit: contain; border: 1px solid #e6e7e9; border-radius: 5px; }
 @media (max-width: 1000px) {
     .content-grid { grid-template-columns: minmax(0, 1fr); }

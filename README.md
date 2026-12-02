@@ -7,6 +7,14 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Hosting Apache
+
+- Arahkan `DocumentRoot` domain ke direktori `public/`. Aktifkan `mod_rewrite` dan izinkan override `FileInfo Options` untuk direktori proyek dan `public/` agar aturan `.htaccess` dijalankan. Jika `MultiViews` aktif, nonaktifkan di konfigurasi virtual host Apache untuk `public/`.
+- Simpan `.env` di root proyek. Atur `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` sesuai URL HTTPS, dan `SESSION_SECURE_COOKIE=true` untuk HTTPS. Pertahankan `APP_KEY` dari instalasi yang sudah berjalan.
+- Jalankan `composer install --no-dev --optimize-autoloader`, lalu `npm ci` dan `npm run build`. Jika build dilakukan di mesin lain, deploy folder `public/build/` beserta manifest.
+- Beri proses PHP izin tulis ke `storage/` dan `bootstrap/cache/`. Jalankan `php artisan migrate --force`, `php artisan storage:link` jika tautannya belum ada, lalu `php artisan optimize`. Foto dan dokumen privat tetap berada di `storage/app/private/`.
+- Atur PHP FPM atau konfigurasi PHP hosting dengan `upload_max_filesize=5M` dan `post_max_size=20M` atau lebih, agar satu pengiriman dapat memuat tiga foto.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

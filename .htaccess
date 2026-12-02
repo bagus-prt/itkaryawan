@@ -1,0 +1,6 @@
+# The Apache document root must point to this project's public directory.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{DOCUMENT_ROOT}/artisan -f
+    RewriteRule ^ - [F]
+</IfModule>
